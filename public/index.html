@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NodeMaster</title>
   <style>
-    :root { --bg: #070b0f; --panel: #101720; --border: #1e2d3d; --accent: #22c55e; --danger: #ef4444; --text: #e2e8f0; --muted: #94a3b8; }
+    :root { --bg: #070b0f; --panel: #101720; --border: #1e2d3d; --accent: #22c55e; --danger: #ef4444; --warn: #f59e0b; --text: #e2e8f0; --muted: #94a3b8; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; justify-content: center; padding: 24px; }
     .wrap { width: 100%; max-width: 820px; display: flex; flex-direction: column; gap: 16px; }
@@ -13,6 +13,7 @@
     h1 { margin: 0; font-size: 22px; letter-spacing: 1px; color: var(--accent); }
     .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid var(--border); background: #0b1219; color: var(--muted); }
     .badge.on { border-color: var(--accent); color: var(--accent); }
+    .banner { display: none; border: 2px solid var(--warn); background: #1f1708; color: #fde68a; border-radius: 12px; padding: 12px 16px; font-size: 12.5px; line-height: 1.5; }
     .card { border: 2px solid var(--border); background: var(--panel); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
     label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
@@ -33,11 +34,15 @@
       <span id="statusBadge" class="badge">OFFLINE</span>
     </header>
 
+    <div id="staticBanner" class="banner">
+      <strong>GitHub Pages is static-only:</strong> It cannot run the Node.js WebSocket bot runner (<code>server.js</code>). To actually spawn your bot on <strong>sphericalmonke.space</strong>, import <code>github.com/sphericalmonke/NodeMaster</code> into a separate Replit project (or clone it locally) and run <code>npm install &amp;&amp; npm start</code>, then open the running NodeMaster URL.
+    </div>
+
     <section class="card">
       <div class="grid">
         <label>
           Game URL
-          <input id="gameUrl" type="url" placeholder="https://your-game.replit.app" />
+          <input id="gameUrl" type="url" value="https://sphericalmonke.space" />
         </label>
         <label>
           Room Code
@@ -81,13 +86,17 @@
     const logBox = document.getElementById("logBox");
     const statusBadge = document.getElementById("statusBadge");
     const codeBox = document.getElementById("codeBox");
+    const staticBanner = document.getElementById("staticBanner");
+
+    if (location.hostname.endsWith("github.io")) {
+      staticBanner.style.display = "block";
+    }
 
     function appendLog(line) {
       logBox.textContent += line + "\n";
       logBox.scrollTop = logBox.scrollHeight;
     }
 
-    // Haunting low-volume eerie siren synthesized with Web Audio API
     let audioCtx = null;
     function playCreepySiren() {
       try {
@@ -100,7 +109,6 @@
         osc1.type = "sawtooth";
         osc2.type = "triangle";
 
-        // Slow eerie wailing siren pitch sweep
         osc1.frequency.setValueAtTime(240, now);
         osc1.frequency.exponentialRampToValueAtTime(520, now + 1.1);
         osc1.frequency.exponentialRampToValueAtTime(210, now + 2.4);
@@ -139,7 +147,11 @@
     });
 
     document.getElementById("loadGr33n").addEventListener("click", async () => {
-      const res = await fetch("/bots/gr33n-ghost.js");
+      const res = await fetch("./bots/gr33n-ghost.js");
+      if (!res.ok) {
+        appendLog("Could not load ./bots/gr33n-ghost.js (" + res.status + ")");
+        return;
+      }
       codeBox.value = await res.text();
       appendLog("Loaded built-in bots/gr33n-ghost.js");
     });
@@ -154,27 +166,38 @@
         appendLog("Fill in Game URL, Username, Password, and import a .js bot file first.");
         return;
       }
-      const res = await fetch("/api/run", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ gameUrl, roomCode, username, password, code }),
-      });
-      const json = await res.json();
-      if (!json.ok) appendLog("Failed to start: " + json.error);
+      try {
+        const res = await fetch("./api/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ gameUrl, roomCode, username, password, code }),
+        });
+        if (res.status === 404 || res.status === 405) {
+          staticBanner.style.display = "block";
+          appendLog("Cannot run on static GitHub Pages! Run NodeMaster with Node.js (npm install && npm start) locally or in a separate Replit project.");
+          return;
+        }
+        const json = await res.json();
+        if (!json.ok) appendLog("Failed to start: " + json.error);
+      } catch (err) {
+        appendLog("Request failed: " + err.message);
+      }
     });
 
     document.getElementById("stopBtn").addEventListener("click", async () => {
-      await fetch("/api/stop", { method: "POST" });
+      await fetch("./api/stop", { method: "POST" }).catch(() => {});
     });
 
-    const es = new EventSource("/api/events");
-    es.addEventListener("log", (e) => appendLog(JSON.parse(e.data).line));
-    es.addEventListener("siren", () => playCreepySiren());
-    es.addEventListener("status", (e) => {
-      const st = JSON.parse(e.data);
-      statusBadge.textContent = st.running ? `RUNNING (${st.roomCode || "GR33N"})` : "OFFLINE";
-      statusBadge.classList.toggle("on", Boolean(st.running));
-    });
+    if (!location.hostname.endsWith("github.io")) {
+      const es = new EventSource("./api/events");
+      es.addEventListener("log", (e) => appendLog(JSON.parse(e.data).line));
+      es.addEventListener("siren", () => playCreepySiren());
+      es.addEventListener("status", (e) => {
+        const st = JSON.parse(e.data);
+        statusBadge.textContent = st.running ? `RUNNING (${st.roomCode || "GR33N"})` : "OFFLINE";
+        statusBadge.classList.toggle("on", Boolean(st.running));
+      });
+    }
   </script>
 </body>
 </html>
