@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NodeMaster</title>
+  <style>
+    :root { --bg: #070b0f; --panel: #101720; --border: #1e2d3d; --accent: #22c55e; --danger: #ef4444; --text: #e2e8f0; --muted: #94a3b8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; justify-content: center; padding: 24px; }
+    .wrap { width: 100%; max-width: 820px; display: flex; flex-direction: column; gap: 16px; }
+    header { display: flex; align-items: center; justify-content: space-between; border: 2px solid var(--border); background: var(--panel); border-radius: 14px; padding: 16px 20px; }
+    h1 { margin: 0; font-size: 22px; letter-spacing: 1px; color: var(--accent); }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid var(--border); background: #0b1219; color: var(--muted); }
+    .badge.on { border-color: var(--accent); color: var(--accent); }
+    .card { border: 2px solid var(--border); background: var(--panel); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+    label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+    input, textarea { background: #080d13; border: 1.5px solid var(--border); border-radius: 10px; color: var(--text); padding: 9px 11px; font-family: inherit; font-size: 13px; }
+    input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    button { cursor: pointer; border: 2px solid #041109; border-radius: 10px; padding: 10px 16px; font-family: inherit; font-weight: 800; font-size: 13px; }
+    .btn-primary { background: var(--accent); color: #052e16; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-ghost { background: #172230; color: var(--text); border-color: var(--border); }
+    .logbox { background: #05080c; border: 1.5px solid var(--border); border-radius: 10px; padding: 12px; height: 220px; overflow-y: auto; font-size: 12px; line-height: 1.5; white-space: pre-wrap; color: #a7f3d0; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>NodeMaster</h1>
+      <span id="statusBadge" class="badge">OFFLINE</span>
+    </header>
+
+    <section class="card">
+      <div class="grid">
+        <label>
+          Game URL
+          <input id="gameUrl" type="url" placeholder="https://your-game.replit.app" />
+        </label>
+        <label>
+          Room Code
+          <input id="roomCode" type="text" value="GR33N" />
+        </label>
+        <label>
+          Bot Username
+          <input id="username" type="text" placeholder="GR33N" />
+        </label>
+        <label>
+          Bot Password
+          <input id="password" type="password" placeholder="Account password" />
+        </label>
+      </div>
+
+      <div class="row">
+        <input id="fileInput" type="file" accept=".js" />
+        <button id="loadGr33n" type="button" class="btn-ghost">Load gr33n-ghost.js</button>
+        <button id="testSiren" type="button" class="btn-ghost">Test Creepy Siren</button>
+      </div>
+
+      <label>
+        Imported .js Bot Script
+        <textarea id="codeBox" rows="10" placeholder="Import a .js bot file or click Load gr33n-ghost.js..."></textarea>
+      </label>
+
+      <div class="row">
+        <button id="runBtn" type="button" class="btn-primary">RUN ON GAME</button>
+        <button id="stopBtn" type="button" class="btn-danger">STOP BOT</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div style="font-size:12px;color:var(--muted);font-weight:700;">LIVE CONSOLE</div>
+      <div id="logBox" class="logbox">NodeMaster ready. Import a .js file and click RUN ON GAME.
+</div>
+    </section>
+  </div>
+
+  <script>
+    const logBox = document.getElementById("logBox");
+    const statusBadge = document.getElementById("statusBadge");
+    const codeBox = document.getElementById("codeBox");
+
+    function appendLog(line) {
+      logBox.textContent += line + "\n";
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    // Haunting low-volume eerie siren synthesized with Web Audio API
+    let audioCtx = null;
+    function playCreepySiren() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc1 = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc1.type = "sawtooth";
+        osc2.type = "triangle";
+
+        // Slow eerie wailing siren pitch sweep
+        osc1.frequency.setValueAtTime(240, now);
+        osc1.frequency.exponentialRampToValueAtTime(520, now + 1.1);
+        osc1.frequency.exponentialRampToValueAtTime(210, now + 2.4);
+
+        osc2.frequency.setValueAtTime(246, now);
+        osc2.frequency.exponentialRampToValueAtTime(532, now + 1.1);
+        osc2.frequency.exponentialRampToValueAtTime(214, now + 2.4);
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(950, now);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.18, now + 0.35);
+        gain.gain.setValueAtTime(0.18, now + 1.6);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 2.5);
+
+        osc1.connect(filter);
+        osc2.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc1.start(now);
+        osc2.start(now);
+        osc1.stop(now + 2.55);
+        osc2.stop(now + 2.55);
+      } catch {}
+    }
+
+    document.getElementById("testSiren").addEventListener("click", playCreepySiren);
+
+    document.getElementById("fileInput").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      codeBox.value = await file.text();
+      appendLog("Imported " + file.name);
+    });
+
+    document.getElementById("loadGr33n").addEventListener("click", async () => {
+      const res = await fetch("/bots/gr33n-ghost.js");
+      codeBox.value = await res.text();
+      appendLog("Loaded built-in bots/gr33n-ghost.js");
+    });
+
+    document.getElementById("runBtn").addEventListener("click", async () => {
+      const gameUrl = document.getElementById("gameUrl").value.trim();
+      const roomCode = document.getElementById("roomCode").value.trim() || "GR33N";
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value;
+      const code = codeBox.value;
+      if (!gameUrl || !username || !password || !code) {
+        appendLog("Fill in Game URL, Username, Password, and import a .js bot file first.");
+        return;
+      }
+      const res = await fetch("/api/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ gameUrl, roomCode, username, password, code }),
+      });
+      const json = await res.json();
+      if (!json.ok) appendLog("Failed to start: " + json.error);
+    });
+
+    document.getElementById("stopBtn").addEventListener("click", async () => {
+      await fetch("/api/stop", { method: "POST" });
+    });
+
+    const es = new EventSource("/api/events");
+    es.addEventListener("log", (e) => appendLog(JSON.parse(e.data).line));
+    es.addEventListener("siren", () => playCreepySiren());
+    es.addEventListener("status", (e) => {
+      const st = JSON.parse(e.data);
+      statusBadge.textContent = st.running ? `RUNNING (${st.roomCode || "GR33N"})` : "OFFLINE";
+      statusBadge.classList.toggle("on", Boolean(st.running));
+    });
+  </script>
+</body>
+</html>
