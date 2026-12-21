@@ -1,0 +1,12 @@
+{
+  "name": "nodemaster",
+  "version": "1.0.0",
+  "description": "NodeMaster — import a .js bot script and run it externally on Spherical Monke",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
