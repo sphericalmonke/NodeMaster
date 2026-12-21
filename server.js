@@ -39,14 +39,43 @@ function stopActiveBot() {
 }
 
 function loadBotFactory(code) {
-  // Support "export default function createBot(api) { ... }" or plain CommonJS
   const transformed = code.replace(/export\s+default\s+/, "module.exports = ");
-  const sandbox = { module: { exports: null }, exports: {}, console, setTimeout, clearTimeout, setInterval, clearInterval, Math, Date, Map, Set, RegExp };
+  const sandbox = {
+    module: { exports: null },
+    exports: {},
+    console,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    Math,
+    Date,
+    Map,
+    Set,
+    RegExp,
+  };
   vm.runInNewContext(transformed, sandbox, { timeout: 2000 });
   if (typeof sandbox.module.exports !== "function") {
     throw new Error("Bot file must export a default function: export default function createBot(api) { ... }");
   }
   return sandbox.module.exports;
+}
+
+function extractCookieHeader(headers) {
+  let rawList = [];
+  if (typeof headers.getSetCookie === "function") {
+    rawList = headers.getSetCookie();
+  } else {
+    const single = headers.get("set-cookie");
+    if (single) {
+      // Split combined Set-Cookie header while preserving Expires=Mon, 21 Dec ... commas
+      rawList = single.split(/,(?=\s*[A-Za-z0-9_.-]+=)/);
+    }
+  }
+  const pairs = rawList
+    .map((entry) => entry.split(";")[0].trim())
+    .filter(Boolean);
+  return pairs.join("; ");
 }
 
 async function startBot({ gameUrl, username, password, roomCode, code }) {
@@ -65,13 +94,19 @@ async function startBot({ gameUrl, username, password, roomCode, code }) {
     throw new Error(`Login failed (${loginRes.status}): ${errText || "check username/password"}`);
   }
 
-  const rawCookie = loginRes.headers.get("set-cookie");
-  if (!rawCookie) throw new Error("No session cookie returned from login.");
-  const cookie = rawCookie.split(";")[0];
+  const cookie = extractCookieHeader(loginRes.headers);
+  if (!cookie) throw new Error("No session cookie returned from login.");
+  const cookieNames = cookie.split("; ").map((p) => p.split("=")[0]).join(", ");
+  log(`Logged in! Got cookies: ${cookieNames}`);
 
   const factory = loadBotFactory(code);
   const wsUrl = baseUrl.replace(/^http/, "ws") + "/api/ws";
-  const ws = new WebSocket(wsUrl, { headers: { Cookie: cookie } });
+  const ws = new WebSocket(wsUrl, {
+    headers: {
+      Cookie: cookie,
+      Origin: baseUrl,
+    },
+  });
 
   const players = new Map();
   const api = {
@@ -108,6 +143,10 @@ async function startBot({ gameUrl, username, password, roomCode, code }) {
 
   activeSession = { ws, bot, tickTimer: null };
   broadcast("status", { running: true, roomCode: targetRoom, username });
+
+  ws.on("unexpected-response", (_req, res) => {
+    log(`WebSocket rejected with HTTP ${res.statusCode} ${res.statusMessage || ""}`);
+  });
 
   ws.on("open", () => {
     log(`Connected to WebSocket! Joining code ${targetRoom}...`);
@@ -157,8 +196,8 @@ async function startBot({ gameUrl, username, password, roomCode, code }) {
     }
   });
 
-  ws.on("close", () => {
-    log("WebSocket closed.");
+  ws.on("close", (code, reason) => {
+    log(`WebSocket closed (code ${code}${reason ? ": " + String(reason) : ""}).`);
     stopActiveBot();
   });
 
@@ -228,6 +267,6 @@ const server = http.createServer(async (req, res) => {
   res.end("Not found");
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, "0.0.0.0", () => {
   console.log(`NodeMaster running at http://localhost:${PORT}`);
 });
